@@ -4,7 +4,7 @@ plugins {
 
 android {
     namespace 'com.karar.vpn'
-    compileSdk 28
+    compileSdk 35
 
     defaultConfig {
         applicationId 'com.karar.vpn'

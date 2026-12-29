@@ -21,6 +21,8 @@ public class MainActivity extends Activity {
     TextView status, engine;
     ArrayList<String> servers = new ArrayList<>();
     ArrayList<CheckBox> checks = new ArrayList<>();
+    String pendingConfig;
+    static final int VPN_REQUEST = 7001;
 
     final String SOURCE =
     "https://raw.githubusercontent.com/mrdevmohamed/v2ray-configs/main/Splitted-By-Protocol/vless.txt";
@@ -124,6 +126,12 @@ public class MainActivity extends Activity {
         Button copySelected = button("نسخ السيرفرات المحددة");
         layout.addView(copySelected);
 
+        Button connectButton = button("اتصال بالسيرفر المحدد");
+        layout.addView(connectButton);
+
+        Button disconnectButton = button("فصل الاتصال");
+        layout.addView(disconnectButton);
+
         addSpace();
 
         TextView heading = text("☠ قائمة السيرفرات ☠", 20);
@@ -165,12 +173,81 @@ public class MainActivity extends Activity {
             status.setText("تم نسخ " + selected.size() + " سيرفر");
         });
 
+        connectButton.setOnClickListener(v -> connectSelected());
+
+        disconnectButton.setOnClickListener(v -> {
+            stopService(new Intent(this, KararVpnService.class));
+            status.setText("تم طلب فصل الاتصال");
+        });
+
         long last = getSharedPreferences(PREF, 0)
             .getLong(TIME, 0);
 
         if (servers.isEmpty() ||
             System.currentTimeMillis() - last > 6L * 60 * 60 * 1000) {
             fetchServers();
+        }
+    }
+
+
+    void connectSelected() {
+        if (servers.isEmpty()) {
+            status.setText("لا توجد سيرفرات");
+            return;
+        }
+
+        String selected = null;
+
+        for (int i = 0; i < checks.size(); i++) {
+            if (checks.get(i).isChecked()) {
+                selected = servers.get(i);
+                break;
+            }
+        }
+
+        if (selected == null) selected = servers.get(0);
+
+        try {
+            pendingConfig = VlessConfig.build(selected);
+
+            Intent permission =
+                android.net.VpnService.prepare(this);
+
+            if (permission != null) {
+                startActivityForResult(permission, VPN_REQUEST);
+            } else {
+                startVpnService();
+            }
+
+        } catch (Exception e) {
+            status.setText("خطأ بالإعداد: " + e.getMessage());
+        }
+    }
+
+    void startVpnService() {
+        Intent intent = new Intent(this, KararVpnService.class);
+        intent.setAction(KararVpnService.ACTION_CONNECT);
+        intent.putExtra(KararVpnService.EXTRA_CONFIG, pendingConfig);
+
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            startForegroundService(intent);
+        } else {
+            startService(intent);
+        }
+
+        status.setText("جاري تشغيل Xray... راقب إشعار التطبيق");
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == VPN_REQUEST) {
+            if (resultCode == RESULT_OK) {
+                startVpnService();
+            } else {
+                status.setText("لم يتم منح إذن VPN");
+            }
         }
     }
 
