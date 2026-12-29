@@ -9,3 +9,16 @@ error.txt
 local.properties
 *.iml
 .idea/
+.vscode/
+gradle/build.gradle
+*.pb.go
+binary*.go
+conf/demo/
+demo/
+assets/
+libv2ray*.[a|j]ar
+*.exe
+*.dll
+*.so
+*.dylib
+!app/libs/libv2ray.aar
