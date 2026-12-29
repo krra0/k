@@ -1,0 +1,11 @@
+.gradle/
+build/
+**/build/
+inspect/
+*.backup
+*.bak
+error.log
+error.txt
+local.properties
+*.iml
+.idea/
