@@ -1,18 +1,26 @@
-name: Build
 
-on:
-  workflow_dispatch:
-    inputs:
-      release_tag:
-        required: false
-        type: string
-  pull_request:
-    branches:
-      - main
-  push:
-    branches:
-      - main
+    - name: Build
+      env:
+        GOPROXY: https://proxy.golang.org,direct
+      run: |
+        set -e
+        mkdir -p assets data
+        bash gen_assets.sh download
+        cp -v data/*.dat assets/
+        gomobile init
 
+        for i in 1 2 3 4 5; do
+          if go mod tidy; then
+            break
+          fi
+          if [ "$i" -eq 5 ]; then
+            exit 1
+          fi
+          sleep 10
+        done
+
+        gomobile bind -v -androidapi 24 -trimpath \
+          -ldflags='-s -w -buildid= -checklinkname=0' ./
 jobs:
   build:
     runs-on: ubuntu-latest
