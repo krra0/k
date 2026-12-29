@@ -32,6 +32,7 @@ public class VlessConfig {
             throw new Exception("بيانات السيرفر غير مكتملة");
 
         String security = param(uri, "security", "none");
+        if (security == null || security.isEmpty()) security = "none";
         String network = param(uri, "type", "tcp");
 
         if (!network.equals("tcp") && !network.equals("ws"))
