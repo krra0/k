@@ -2,6 +2,10 @@ package com.karar.vpn;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.net.Uri;
+import java.util.regex.*;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -22,6 +26,19 @@ public class MainActivity extends Activity {
     ArrayList<String> servers = new ArrayList<>();
     ArrayList<CheckBox> checks = new ArrayList<>();
     String pendingConfig;
+    Spinner hostSpinner;
+    final String[] hostOptions = {
+        "adsassets.waze.com",
+        "www.pubgmobile.com",
+        "web.telegram.org"
+    };
+    final Handler autoHandler = new Handler(Looper.getMainLooper());
+    final Runnable autoRefresh = new Runnable() {
+        @Override public void run() {
+            if (!isFinishing()) fetchServers();
+            autoHandler.postDelayed(this, 600000L);
+        }
+    };
     static final int VPN_REQUEST = 7001;
 
     final String SOURCE =
@@ -94,6 +111,15 @@ public class MainActivity extends Activity {
 
         TextView subtitle = text("نظام الاتصال الذكي VLESS", 15);
         layout.addView(subtitle);
+
+        layout.addView(text("اختيار Host", 14));
+        hostSpinner = new Spinner(this);
+        ArrayAdapter<String> hostAdapter = new ArrayAdapter<>(
+            this, android.R.layout.simple_spinner_item, hostOptions);
+        hostAdapter.setDropDownViewResource(
+            android.R.layout.simple_spinner_dropdown_item);
+        hostSpinner.setAdapter(hostAdapter);
+        layout.addView(hostSpinner);
 
         addSpace();
 
@@ -184,9 +210,10 @@ public class MainActivity extends Activity {
             .getLong(TIME, 0);
 
         if (servers.isEmpty() ||
-            System.currentTimeMillis() - last > 6L * 60 * 60 * 1000) {
+            System.currentTimeMillis() - last > 10L * 60 * 1000) {
             fetchServers();
         }
+        autoHandler.postDelayed(autoRefresh, 600000L);
     }
 
 
@@ -266,9 +293,57 @@ public class MainActivity extends Activity {
         }
     }
 
+    String processLink(String raw, String newHost) {
+        String link = raw.trim();
+        if (!link.startsWith("vless://")) return null;
+
+        try {
+            Uri uri = Uri.parse(link);
+            if (!"ws".equalsIgnoreCase(uri.getQueryParameter("type")))
+                return null;
+
+            String security = uri.getQueryParameter("security");
+            if (security != null && !security.trim().isEmpty()
+                    && !"none".equalsIgnoreCase(security))
+                return null;
+
+            String fragment = "";
+            int hash = link.indexOf('#');
+            if (hash >= 0) {
+                fragment = link.substring(hash);
+                link = link.substring(0, hash);
+            }
+
+            Matcher hostMatch = Pattern.compile(
+                "([?&]host=)[^&#]*").matcher(link);
+            if (hostMatch.find()) {
+                link = hostMatch.replaceFirst("$1" + newHost);
+            } else {
+                link += (link.contains("?") ? "&" : "?")
+                    + "host=" + newHost;
+            }
+
+            Matcher sniMatch = Pattern.compile(
+                "([?&]sni=)[^&#]*").matcher(link);
+            if (sniMatch.find()) {
+                link = sniMatch.replaceFirst("$1" + newHost);
+            }
+
+            return link + fragment;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    String selectedHost() {
+        Object value = hostSpinner.getSelectedItem();
+        return value == null ? hostOptions[0] : value.toString();
+    }
+
     void fetchServers() {
         status.setText("جاري تحديث السيرفرات...");
 
+        final String chosenHost = selectedHost();
         new Thread(() -> {
             HttpURLConnection connection = null;
 
@@ -286,11 +361,11 @@ public class MainActivity extends Activity {
                 ArrayList<String> fresh = new ArrayList<>();
                 String line;
 
+                HashSet<String> seen = new HashSet<>();
                 while ((line = reader.readLine()) != null) {
-                    line = line.trim();
-                    if (line.startsWith("vless://") &&
-                        !fresh.contains(line)) {
-                        fresh.add(line);
+                    String processed = processLink(line, chosenHost);
+                    if (processed != null && seen.add(processed)) {
+                        fresh.add(processed);
                     }
                 }
 
@@ -387,5 +462,10 @@ public class MainActivity extends Activity {
         clipboard.setPrimaryClip(
             ClipData.newPlainText("VLESS", value)
         );
+    }
+    @Override
+    protected void onDestroy() {
+        autoHandler.removeCallbacks(autoRefresh);
+        super.onDestroy();
     }
 }
